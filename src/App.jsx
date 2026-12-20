@@ -59,6 +59,7 @@ export default function App() {
   const [q, setQ] = useState('')
   const [results, setResults] = useState([])
   const [vurl, setVurl] = useState('')
+  const [loadError, setLoadError] = useState('')
 
   useEffect(() => {
     const f = () => setUsername(readHash())
@@ -72,7 +73,8 @@ export default function App() {
   }, [])
 
   const load = useCallback(async () => {
-    const { data: p } = await sb.from('profiles').select('*').eq('username', username).maybeSingle()
+    const { data: p, error: pe } = await sb.from('profiles').select('*').eq('username', username).maybeSingle()
+    setLoadError(pe ? pe.message : '')
     setProfile(p)
     if (p) {
       const [a, b] = await Promise.all([
@@ -89,14 +91,16 @@ export default function App() {
   useEffect(() => {
     const k = e => {
       if (e.key !== 'Escape') return
-      if (video) setVideo(null)
+      if (showLogin) closeLogin()
+      else if (video) setVideo(null)
       else if (photoIdx !== null) setPhotoIdx(null)
       else setSel(null)
     }
     addEventListener('keydown', k)
     return () => removeEventListener('keydown', k)
-  }, [video, photoIdx])
+  }, [video, photoIdx, showLogin])
 
+  const closeLogin = () => { setShowLogin(false); setMsg('') }
   const isOwner = !!session && !!profile && session.user.id === profile.id
   const place = places.find(p => p.id === sel)
   const items = media.filter(m => m.place_id === sel)
@@ -207,7 +211,8 @@ export default function App() {
           <div>
             <h1>{profile ? `${profile.username}’s India` : loaded ? 'No journal here' : ''}</h1>
             {profile && <p>{count(places.length, 'place')}, {count(media.filter(m => m.kind === 'photo').length, 'photo')}, {count(media.filter(m => m.kind === 'video').length, 'video')}</p>}
-            {loaded && !profile && <p>Check the address, or ask the owner for the right link.</p>}
+            {loaded && !profile && !loadError && <p>No journal found for “{username}”. Check the address, or ask the owner for the right link.</p>}
+            {loaded && !profile && loadError && <p>Could not load the journal. Technical detail: {loadError}</p>}
           </div>
           <div className="auth">
             {session
@@ -292,12 +297,14 @@ export default function App() {
       )}
       {video && <VideoModal id={video} onClose={() => setVideo(null)} />}
       {showLogin && (
-        <div className="overlay" onClick={() => setShowLogin(false)}>
+        <div className="overlay" onClick={closeLogin}>
           <form className="login" onClick={e => e.stopPropagation()} onSubmit={login}>
+            <button type="button" className="login-x" onClick={closeLogin} aria-label="Close login">×</button>
             <h2>Log in</h2>
             <input name="email" type="email" placeholder="Email" required />
             <input name="password" type="password" placeholder="Password" required />
             <button>Log in</button>
+            <button type="button" className="ghost" onClick={closeLogin}>Back to map</button>
             {msg && <p className="note">{msg}</p>}
           </form>
         </div>
