@@ -1,0 +1,155 @@
+# Amit travel diary: Complete Project Guide
+
+Last updated: 21 Dec 2026 (version 2). Two parts:
+- **Part A** is for you, in plain English: what each service is, why we use it, and what we did.
+- **Part B** is for any AI assistant (ChatGPT, Copilot, Gemini, Claude...). Give it this whole file plus the project folder and it can continue the work.
+
+---------------------------------------------------------------------
+
+# PART A: Plain-English walkthrough
+
+## 1. What we built
+A personal travel website. The front page is a map of India with state borders. Every place you visited is a glowing pin with its name.
+Click a pin: the map flies there and a panel opens with your photos and videos. Photos open full screen, YouTube videos play in a pop-up. Everything stays on ONE page.
+You log in (only you can), search a place, upload photos or paste YouTube links. Visitors with your link can only look.
+A World map is included for international trips. Friends can get their own separate diary.
+
+## 2. The four services and what each one does
+Think of the website like a shop:
+
+| Service | Shop comparison | What it does for us | Cost |
+|---|---|---|---|
+| **GitHub** | The notebook where the recipe (code) is kept | Stores all the code files. Every change you commit here is saved with history. | Free |
+| **Vercel** | The shop building that is always open | Takes the code from GitHub, builds it, and serves the website 24/7 at your address. It rebuilds automatically each time GitHub changes. | Free (Hobby plan) |
+| **Supabase** | The shop's cupboard and the doorman | **Database** (places, photo records, links, titles), **login** (who is the owner), **file storage** (the photos themselves), and the **privacy rules** (visitors cannot see private items). | Free: 1 GB photos, 5 GB downloads/month |
+| **Cloudflare** | A delivery van that avoids a blocked road | A tiny relay ("Worker") because some Indian internet providers block `supabase.co`. The site talks to Cloudflare, Cloudflare talks to Supabase. | Free: 100,000 requests/day |
+
+Also used, no account needed by visitors:
+- **YouTube**: stores and streams your videos (so they use none of your storage). We embed them.
+- **Photon / OpenStreetMap**: free place search that forgives spelling mistakes.
+- **Map data**: India state borders (from India district data merged into states) and world countries (the `world-atlas` package), stored inside the code, so no map service is needed.
+
+How they connect:
+```
+Visitor's browser --> Vercel (the website pages)
+        |
+        +--> Cloudflare relay --> Supabase (database, login, photos)
+        +--> YouTube (videos)      +--> Photon search (only when you add a place)
+```
+
+## 3. What we did, step by step (history)
+1. Planned: free, 24/7, one page, map with pins, login for you, view-only for others, friends get own diaries.
+2. Wrote the code (React + Vite) and tested it in a browser here.
+3. **Supabase**: created a project, ran `supabase.sql` (tables: profiles, places, media; privacy rules; photo bucket), turned off public sign-ups, created your login.
+4. **GitHub**: created repository `travel-map` and uploaded the code.
+5. **Vercel**: imported the repository, added three settings (environment variables), deployed.
+6. Problems solved on the way:
+   - *"Failed to fetch"*: first the URL had `/rest/v1/` at the end (must not), then it turned out the internet provider blocks `supabase.co`. Fix: the Cloudflare relay (section 4).
+   - *Variable saved as "Secret"*: Vercel cannot show Secrets to the website. They must be type **Config**. (The warning about `VITE_` is normal and harmless here.)
+   - *"No journal here"*: the database needed permissions (`grant ... to anon`) and your profile row. Fixed with SQL.
+   - Supabase renamed the "anon" key to **Publishable key** (`sb_publishable_...`). It works the same.
+7. Version 2 (this version): state names, show/hide password, pin names, free zoom and pan (also while a place is open), smarter search, storage meter, private items, link buttons, World map, editable title, swipe and arrow keys in the viewer, tidier messages on phones.
+
+## 4. Cloudflare relay (only if "Failed to fetch" appears)
+1. Sign up free at dash.cloudflare.com > Workers & Pages > Create > Hello World > name `travel-proxy` > Deploy > Edit code.
+2. Replace everything with the contents of `cloudflare/worker.js` (check the first line is your Supabase Project URL). Deploy.
+3. Copy the address (`https://travel-proxy.xxx.workers.dev`). Test: open it with `/rest/v1/` at the end; a short "no API key" message means it works.
+4. Vercel > Settings > Environment Variables: set `VITE_SUPABASE_URL` to that worker address (no `/` at the end, type Config). Deployments > Redeploy.
+
+## 5. Your questions answered
+
+**Storage and how to get more.** Photos live in Supabase: **1 GB free**. The site compresses every photo (max 1600 pixels, about 250 KB), so roughly 3,500 to 4,000 photos fit. Videos are on YouTube and use nothing. The bar under your title (when logged in) shows used / total.
+Also note: free Supabase allows 5 GB of photo downloads per month (about 15,000+ photo views).
+Ways to get more space, cheapest first:
+1. Compress harder: in `src/config.js` set `maxSize: 1280` and `quality: 0.72` (about 2x more photos). Existing photos are not changed.
+2. Supabase **Pro**: $25/month, 100 GB storage, 250 GB downloads, no auto-pause. Then set `VITE_STORAGE_LIMIT_GB=100` in Vercel so the meter matches.
+3. **Cloudflare R2**: 10 GB free, then $0.015 per GB per month, no download fees. Needs an extra code change (uploads through a Worker). Ask an AI/me to add it when you need it.
+Prices checked on supabase.com and cloudflare.com in Dec 2026; they can change.
+
+**Private photos, videos and places.** In a place panel, tick "New uploads are private" before uploading, or press "Make private" under any item, or "Make this whole place private". Private items show a lock for you. Visitors never receive them: the database itself refuses (this is enforced by Supabase, not just hidden on screen). One honest limit: a private photo's file is stored at a long random address; it cannot be found without being told, but anyone you give that exact address to could open it.
+
+**YouTube: public or private?** Use **Unlisted** (best) or **Public**. Unlisted videos play inside your site and do not show on your YouTube channel or search. **Private** YouTube videos will NOT play on the site (YouTube blocks embedding them). Also keep "Allow embedding" ON in YouTube Studio. If you want a video hidden from website visitors, use the site's own "Make private" button instead.
+
+**Nothing already uploaded is touched.** `supabase-upgrade.sql` only adds columns and tables; it deletes nothing. The code update does not change data. Old photos and videos keep working and appear as public.
+
+**Search with spelling mistakes.** Type 3+ letters; suggestions appear. If nothing matches, the site retries with shorter versions of what you typed and says "closest matches".
+
+**Link buttons.** Under the title: "Edit links" (only you see it). Add name + web address (https:// is added automatically). Rename, change or remove any time. Up to 8 (change `maxLinks` in `src/config.js`).
+
+**Changing things later.** Edit a file on GitHub (pencil icon) > Commit > Vercel updates in about a minute. Colours are at the top of `src/styles.css`; settings in `src/config.js`.
+
+## 6. Accounts you now own (keep these safe)
+GitHub (code), Vercel (website, signed in with GitHub), Supabase (data, photos, logins), Cloudflare (relay), your YouTube. Passwords: write them down somewhere safe. Supabase free projects pause after 7 days with no activity; opening the site occasionally prevents that (if paused: Supabase dashboard > Restore project).
+
+---------------------------------------------------------------------
+
+# PART B: AI HANDOFF (give this section and the repo to another AI)
+
+## Project summary
+Single-page travel diary. React 18 + Vite 5 static SPA, hosted on Vercel from a GitHub repo. Backend is Supabase (Postgres + Auth + Storage), accessed directly from the browser with the publishable (anon) key and protected by Row Level Security. A Cloudflare Worker proxies Supabase because Indian ISPs block `*.supabase.co`. Videos are YouTube embeds. No server code of our own.
+Owner: Amit Kumar (login email `amitkr47.kumar@gmail.com`, username `amitkr47.kumar`).
+
+## Environment variables (Vercel, type Config, Production)
+- `VITE_SUPABASE_URL`: Supabase project URL OR the Cloudflare worker URL (no trailing slash, never `/rest/v1`)
+- `VITE_SUPABASE_ANON_KEY`: `sb_publishable_...` (legacy `anon` JWT also works)
+- `VITE_DEFAULT_USERNAME`: `amitkr47.kumar` (profile shown at `/`)
+- optional `VITE_SITE_TITLE`, `VITE_STORAGE_LIMIT_GB` (default 1)
+Vite bakes these in at build time: after changing, **redeploy**.
+
+## Routing
+No router. `/#username` shows that user's diary (username = email prefix, lowercase); no hash shows `VITE_DEFAULT_USERNAME`. After login, hash is set to own username.
+
+## File map
+```
+index.html, vite.config.js, package.json
+supabase.sql            initial schema (run once, already applied)
+supabase-upgrade.sql    v2 additions, idempotent, additive only
+cloudflare/worker.js    relay to Supabase
+tools/build-india-map.mjs  regenerates src/data/india-states.json (devDependencies only)
+src/main.jsx            entry
+src/App.jsx             state, data loading, all owner actions (upload, privacy, links, title), layout
+src/config.js           site title, storage limit, photo compression, max links
+src/lib.js              supabase client, helpers (ytId, compress, cleanUrl, searchPlaces: Photon then Nominatim, retries with shortened text)
+src/geo.js              builds India (Mercator, states) and World (NaturalEarth, countries; India drawn from state data) scenes
+src/data/india-states.json  36 state/UT polygons, simplified (~70 KB)
+src/components/MapView.jsx  d3-zoom pan/zoom/pinch, flyTo(pin) honouring panel insets, pin label collision avoidance, state/country labels by projected area x zoom^2
+src/components/Panel.jsx    place panel (right on desktop, bottom sheet on phones, minimisable), uploads, per-item private/delete
+src/components/Viewer.jsx   fullscreen photo/video viewer; arrows, keyboard Left/Right, swipe; YouTube IFrame API, closes when video ends
+src/components/LinksBar.jsx, SearchBox.jsx, Toast.jsx, Login.jsx (show/hide password)
+src/styles.css          all CSS (variables at top)
+```
+
+## Database (Postgres, schema `public`)
+- `profiles(id uuid pk -> auth.users, username text unique, title text)`; trigger `handle_new_user` creates a row (username = lower(email prefix)) for every new auth user.
+- `places(id, user_id -> profiles, name, lat, lon, is_private bool, created_at)`
+- `media(id, user_id, place_id -> places on delete cascade, kind 'photo'|'video', url, path, is_private bool, size_bytes bigint, created_at)`; for videos `url` holds the 11-char YouTube id; for photos `url` is the public storage URL and `path` the storage object path `userId/placeId/uuid.jpg`.
+- `links(id, user_id, label, url, sort, created_at)`
+- Function `project_storage_used()` (security definer) returns sum of `media.size_bytes` for the storage meter.
+- Storage bucket `memories` (public read); insert/delete policies only for files under the user's own `auth.uid()` folder.
+
+## Security model (RLS)
+- Everyone: select profiles, links; select places where `not is_private`; select media where `not is_private` AND its place is visible.
+- Owner (`auth.uid() = user_id`): full control of own places, media, links; update own profile.
+- Public sign-ups are disabled in Supabase; new users are added by the owner in the dashboard.
+- Table grants: `anon, authenticated` select; `authenticated` insert/update/delete on places, media, links; update on profiles. (Newer Supabase projects do not grant these automatically.)
+- Known limit: private photo FILES are in a public bucket at unguessable paths; the private rows are hidden by RLS. For stricter privacy use a private bucket with signed URLs.
+
+## Behaviour requirements (all implemented and browser-tested)
+Faint state names with borders; pin names; free zoom/pan (wheel, pinch, buttons) also with panel open; clicking another pin while a panel is open switches place; fuzzy place search with suggestions; world map mode (places outside India shown only there, auto-switches when adding one); storage meter for the owner; private items/places; editable title; link buttons; Esc closes layers; keyboard/swipe navigation in viewer; toasts sit above the search box and dismiss by tap/swipe/timeout; password show/hide.
+
+## Testing
+Browser test used Playwright against an esbuild bundle with `@supabase/supabase-js` aliased to an in-memory mock that mimics the RLS rules (61 checks, desktop and mobile touch emulation). `npm run build` must pass. The mock cannot prove real RLS or real YouTube playback; verify those on the live site.
+
+## Gotchas
+- `Failed to fetch` = network-level (ISP block, wrong URL). `Invalid API key` = wrong key variable.
+- Env var type must be **Config** (Secrets are hidden from the build).
+- Nominatim/Photon are public free services: keep requests debounced (450 ms).
+- d3 needs clockwise outer rings: `tools/build-india-map.mjs` rewinds them.
+- India state shapes follow the Government of India depiction; world view draws India from the same data.
+
+## Backlog ideas
+R2 storage for photos; private bucket with signed URLs; drag-to-reorder photos and links; captions/dates per photo; trip timeline; delete account/friend management screen; PWA install.
+
+## Changelog
+- v1 (20 Dec 2026): India outline map, pins, panel, photo/video viewer, login, upload with compression, friends via `/#name`.
+- v2 (21 Dec 2026): everything listed in "Behaviour requirements", `supabase-upgrade.sql`, split into components, real state/world data, this guide.
