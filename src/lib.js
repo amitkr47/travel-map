@@ -1,37 +1,65 @@
 import { createClient } from '@supabase/supabase-js'
+import { CONFIG } from './config'
 
 const url = import.meta.env.VITE_SUPABASE_URL
 const key = import.meta.env.VITE_SUPABASE_ANON_KEY
 export const configured = Boolean(url && key)
 export const sb = createClient(url || 'https://placeholder.supabase.co', key || 'placeholder')
 
-// Simplified India outline as [longitude, latitude]
-export const INDIA = [
-  [74.3,37.0],[75.5,36.9],[77.8,35.5],[78.9,34.3],[78.0,32.5],[79.0,31.0],[80.2,30.5],[81.0,30.2],
-  [80.1,28.8],[82.0,27.9],[84.0,27.3],[86.0,26.6],[88.1,26.5],[88.0,27.3],[88.9,28.0],[92.0,27.8],
-  [94.5,29.3],[97.0,28.2],[95.5,26.0],[94.6,24.0],[93.4,22.9],[92.4,24.0],[91.5,25.2],[90.2,25.2],
-  [89.8,26.0],[89.0,25.3],[88.3,24.5],[88.9,22.8],[89.0,21.7],[87.0,21.5],[86.5,20.0],[85.0,19.3],
-  [82.5,17.0],[80.3,15.5],[80.2,13.2],[79.8,11.3],[79.3,10.3],[78.2,8.9],[77.5,8.1],[76.5,9.0],
-  [75.5,11.5],[74.8,13.0],[73.8,15.5],[72.8,19.0],[72.8,21.0],[72.0,21.2],[70.2,20.8],[69.0,22.3],
-  [70.5,22.9],[68.2,23.7],[70.0,24.2],[71.0,24.4],[70.0,25.5],[70.5,27.0],[72.0,28.8],[74.0,30.0],
-  [74.5,31.5],[73.9,32.8],[74.3,34.0],[73.5,35.0]
-]
+export const ytId = s => (s.match(/(?:youtu\.be\/|v=|embed\/|shorts\/)([\w-]{11})/) || [])[1] || null
 
-// longitude/latitude -> position in a 560 x 580 drawing
-export const project = (lon, lat) => [(lon - 68) * 18.6, (37.5 - lat) * 18.6]
-
-export function ytId(url) {
-  const m = url.match(/(?:youtu\.be\/|v=|embed\/|shorts\/)([\w-]{11})/)
-  return m ? m[1] : null
-}
-
-// Shrinks photos to max 1600px JPEG (~300 KB) before upload so free storage lasts
+// Shrinks a photo to a JPEG (default max 1600px) so free storage lasts longer
 export async function compress(file) {
   const bmp = await createImageBitmap(file)
-  const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height))
+  const k = Math.min(1, CONFIG.photo.maxSize / Math.max(bmp.width, bmp.height))
   const c = document.createElement('canvas')
   c.width = Math.round(bmp.width * k)
   c.height = Math.round(bmp.height * k)
   c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height)
-  return new Promise(r => c.toBlob(r, 'image/jpeg', 0.8))
+  return new Promise(r => c.toBlob(r, 'image/jpeg', CONFIG.photo.quality))
+}
+
+export const fmtBytes = b => (b >= 1e9 ? (b / 1e9).toFixed(2) + ' GB' : b >= 1e6 ? (b / 1e6).toFixed(b >= 1e7 ? 0 : 1) + ' MB' : Math.round(b / 1e3) + ' KB')
+export const shortName = n => n.split(',')[0].trim()
+export const inIndia = (lon, lat) => lon > 67 && lon < 98 && lat > 6 && lat < 38
+
+export function cleanUrl(u) {
+  u = (u || '').trim()
+  if (!u) return null
+  if (!/^https?:\/\//i.test(u)) u = 'https://' + u
+  try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.href : null } catch { return null }
+}
+
+// ---- Place search that forgives spelling mistakes ----
+async function photon(q, world) {
+  const r = await fetch(`https://photon.komoot.io/api/?limit=8&lang=en&q=${encodeURIComponent(q)}` + (world ? '' : '&bbox=68,6,98,37.5'))
+  if (!r.ok) return []
+  const j = await r.json()
+  return (j.features || [])
+    .filter(f => world || f.properties.countrycode === 'IN')
+    .map(f => {
+      const p = f.properties
+      const region = [p.state, world ? p.country : null].filter(Boolean).join(', ')
+      return { name: [p.name, region].filter(Boolean).join(', '), lon: f.geometry.coordinates[0], lat: f.geometry.coordinates[1] }
+    })
+}
+async function nominatim(q, world) {
+  const r = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=8&q=${encodeURIComponent(q)}` + (world ? '' : '&countrycodes=in'))
+  if (!r.ok) return []
+  return (await r.json()).map(x => ({ name: x.display_name.split(',').slice(0, 3).join(',').trim(), lon: +x.lon, lat: +x.lat }))
+}
+export async function searchPlaces(q, world) {
+  q = q.trim()
+  const tries = [q]
+  if (q.length > 5) tries.push(q.slice(0, -1), q.slice(0, -2)) // drop trailing letters if the spelling is off
+  for (const t of tries) {
+    let res = []
+    try { res = await photon(t, world) } catch {}
+    if (!res.length) { try { res = await nominatim(t, world) } catch {} }
+    if (res.length) {
+      const seen = new Set()
+      return { results: res.filter(x => !seen.has(x.name) && seen.add(x.name)), guessed: t !== q }
+    }
+  }
+  return { results: [], guessed: false }
 }
