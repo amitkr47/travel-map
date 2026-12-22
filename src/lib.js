@@ -31,11 +31,15 @@ export function cleanUrl(u) {
 }
 
 // ---- Place search that forgives spelling mistakes ----
+// Only keep things you would actually visit (towns, tourist spots, nature, temples), not railways, shops or roads.
+const GOOD = new Set(['place', 'tourism', 'natural', 'historic', 'boundary', 'leisure', 'waterway'])
+const goodKind = (k, v) => GOOD.has(k) || (k === 'amenity' && v === 'place_of_worship')
 async function photon(q, world) {
   const r = await fetch(`https://photon.komoot.io/api/?limit=8&lang=en&q=${encodeURIComponent(q)}` + (world ? '' : '&bbox=68,6,98,37.5'))
   if (!r.ok) return []
   const j = await r.json()
   return (j.features || [])
+    .filter(f => f.properties.name && goodKind(f.properties.osm_key, f.properties.osm_value))
     .filter(f => world || f.properties.countrycode === 'IN')
     .map(f => {
       const p = f.properties
@@ -46,7 +50,7 @@ async function photon(q, world) {
 async function nominatim(q, world) {
   const r = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=8&q=${encodeURIComponent(q)}` + (world ? '' : '&countrycodes=in'))
   if (!r.ok) return []
-  return (await r.json()).map(x => ({ name: x.display_name.split(',').slice(0, 3).join(',').trim(), lon: +x.lon, lat: +x.lat }))
+  return (await r.json()).filter(x => goodKind(x.class, x.type)).map(x => ({ name: x.display_name.split(',').slice(0, 3).join(',').trim(), lon: +x.lon, lat: +x.lat }))
 }
 export async function searchPlaces(q, world) {
   q = q.trim()

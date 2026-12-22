@@ -6,7 +6,7 @@ import MapView from './components/MapView'
 import Panel from './components/Panel'
 import Viewer from './components/Viewer'
 import Login from './components/Login'
-import LinksBar from './components/LinksBar'
+import CollectionsBar from './components/CollectionsBar'
 import SearchBox from './components/SearchBox'
 import Toast from './components/Toast'
 
@@ -23,7 +23,8 @@ export default function App() {
   const [loadError, setLoadError] = useState('')
   const [places, setPlaces] = useState([])
   const [media, setMedia] = useState([])
-  const [links, setLinks] = useState([])
+  const [collections, setCollections] = useState([])
+  const [col, setCol] = useState(null)
   const [mode, setMode] = useState('india')
   const [sel, setSel] = useState(null)
   const [minimized, setMinimized] = useState(false)
@@ -55,13 +56,16 @@ export default function App() {
       const [a, b, c] = await Promise.all([
         sb.from('places').select('*').eq('user_id', p.id),
         sb.from('media').select('*').eq('user_id', p.id).order('created_at'),
-        sb.from('links').select('*').eq('user_id', p.id).order('sort'),
+        sb.from('collections').select('*').eq('user_id', p.id).order('sort'),
       ])
-      setPlaces(a.data || []); setMedia(b.data || []); setLinks(c.data || [])
-    } else { setPlaces([]); setMedia([]); setLinks([]) }
+      setPlaces(a.data || []); setMedia(b.data || []); setCollections(c.data || [])
+    } else { setPlaces([]); setMedia([]); setCollections([]) }
     setLoaded(true)
   }, [username])
   useEffect(() => { setSel(null); load() }, [load])
+  // Logging in or out changes what the database lets you see (private items), so fetch again
+  const uid = session?.user?.id
+  useEffect(() => { if (loaded) load() }, [uid]) // eslint-disable-line
 
   const isOwner = !!session && !!profile && session.user.id === profile.id
   const title = profile ? (profile.title || (username === DEFAULT_USER ? CONFIG.siteTitle : `${username}’s travel diary`)) : ''
@@ -77,17 +81,19 @@ export default function App() {
   const scene = SCENES[mode]
   const shownPlaces = mode === 'india' ? places.filter(p => inIndia(p.lon, p.lat)) : places
   const place = places.find(p => p.id === sel)
+  const collection = collections.find(c => c.id === col)
+  const target = place ? { kind: 'place', ...place } : collection ? { kind: 'collection', ...collection } : null
   const items = useMemo(() => {
-    const m = media.filter(x => x.place_id === sel)
+    const m = media.filter(x => (sel ? x.place_id === sel : col ? x.collection_id === col : false))
     return [...m.filter(x => x.kind === 'video'), ...m.filter(x => x.kind === 'photo')]
-  }, [media, sel])
+  }, [media, sel, col])
 
   useEffect(() => {
     const k = e => {
       if (e.key !== 'Escape') return
       if (showLogin) closeLogin()
       else if (viewIdx !== null) setViewIdx(null)
-      else setSel(null)
+      else { setSel(null); setCol(null) }
     }
     addEventListener('keydown', k)
     return () => removeEventListener('keydown', k)
@@ -103,12 +109,13 @@ export default function App() {
   }
   async function addPlace(r) {
     const near = places.find(p => Math.abs(p.lat - r.lat) < 0.02 && Math.abs(p.lon - r.lon) < 0.02)
-    if (near) { setSel(near.id); return notify('You already have a pin here.') }
+    if (near) { setCol(null); setSel(near.id); return notify('You already have a pin here.') }
     const { data, error } = await sb.from('places').insert({ user_id: profile.id, name: r.name, lat: r.lat, lon: r.lon }).select().single()
     if (error) return notify(error.message)
     if (!inIndia(r.lon, r.lat)) setMode('world')
-    await load(); setSel(data.id)
+    await load(); setCol(null); setSel(data.id)
   }
+  const parent = () => (target.kind === 'place' ? { place_id: target.id } : { collection_id: target.id })
   async function addPhotos(files, priv) {
     const limit = CONFIG.storageLimitGB * 1e9
     let running = used
@@ -116,11 +123,11 @@ export default function App() {
       notify(`Uploading photo ${i + 1} of ${files.length}…`)
       const blob = await compress(files[i])
       if (running + blob.size > limit) { notify('Storage is full. See the guide for how to get more space.'); break }
-      const path = `${profile.id}/${place.id}/${crypto.randomUUID()}.jpg`
+      const path = `${profile.id}/${target.id}/${crypto.randomUUID()}.jpg`
       const { error } = await sb.storage.from('memories').upload(path, blob, { contentType: 'image/jpeg' })
       if (error) { notify(error.message); break }
       const url = sb.storage.from('memories').getPublicUrl(path).data.publicUrl
-      const ins = await sb.from('media').insert({ user_id: profile.id, place_id: place.id, kind: 'photo', url, path, is_private: priv, size_bytes: blob.size })
+      const ins = await sb.from('media').insert({ user_id: profile.id, ...parent(), kind: 'photo', url, path, is_private: priv, size_bytes: blob.size })
       if (ins.error) { notify(ins.error.message); break }
       running += blob.size
     }
@@ -129,7 +136,7 @@ export default function App() {
   async function addVideo(text, priv) {
     const id = ytId(text)
     if (!id) { notify('That is not a YouTube link. Paste the video link from YouTube.'); return false }
-    const { error } = await sb.from('media').insert({ user_id: profile.id, place_id: place.id, kind: 'video', url: id, is_private: priv, size_bytes: 0 })
+    const { error } = await sb.from('media').insert({ user_id: profile.id, ...parent(), kind: 'video', url: id, is_private: priv, size_bytes: 0 })
     if (error) { notify(error.message); return false }
     await load(); return true
   }
@@ -137,8 +144,20 @@ export default function App() {
     const { error } = await sb.from('media').update({ is_private: !m.is_private }).eq('id', m.id)
     if (error) notify(error.message); else load()
   }
-  async function togglePlace() {
-    const { error } = await sb.from('places').update({ is_private: !place.is_private }).eq('id', place.id)
+  async function togglePrivate() {
+    const table = target.kind === 'place' ? 'places' : 'collections'
+    const { error } = await sb.from(table).update({ is_private: !target.is_private }).eq('id', target.id)
+    if (error) notify(error.message); else load()
+  }
+  async function addCollection(name) {
+    const { data, error } = await sb.from('collections').insert({ user_id: profile.id, name, sort: collections.length }).select().single()
+    if (error) return notify(error.message)
+    await load(); setSel(null); setCol(data.id)
+  }
+  async function renameCollection() {
+    const n = (prompt('New name for this collection', target.name) || '').trim()
+    if (!n) return
+    const { error } = await sb.from('collections').update({ name: n }).eq('id', target.id)
     if (error) notify(error.message); else load()
   }
   async function deleteItem(m) {
@@ -147,18 +166,18 @@ export default function App() {
     await sb.from('media').delete().eq('id', m.id)
     load()
   }
-  async function deletePlace() {
-    if (!confirm(`Delete ${place.name} and everything in it?`)) return
+  async function deleteTarget() {
+    if (!confirm(`Delete ${target.name} and everything in it?`)) return
     const paths = items.map(m => m.path).filter(Boolean)
     if (paths.length) await sb.storage.from('memories').remove(paths)
-    await sb.from('places').delete().eq('id', place.id)
-    setSel(null); load()
+    await sb.from(target.kind === 'place' ? 'places' : 'collections').delete().eq('id', target.id)
+    setSel(null); setCol(null); load()
   }
-  const linkOp = async p => { const { error } = await p; if (error) notify(error.message); else load() }
+  const dbOp = async p => { const { error } = await p; if (error) notify(error.message); else load() }
   async function saveTitle(e) {
     e.preventDefault()
     const t = editTitle.trim(); setEditTitle(null)
-    if (t) await linkOp(sb.from('profiles').update({ title: t }).eq('id', profile.id))
+    if (t) await dbOp(sb.from('profiles').update({ title: t }).eq('id', profile.id))
   }
 
   if (!configured) return (
@@ -178,9 +197,9 @@ export default function App() {
   const videoCount = media.filter(m => m.kind === 'video').length
 
   return (
-    <div className={'app' + (place ? ' panelopen' : '') + (place && minimized ? ' panelmin' : '')}>
+    <div className={'app' + (target ? ' panelopen' : '') + (target && minimized ? ' panelmin' : '')}>
       <div className="stage">
-        <MapView scene={scene} places={shownPlaces} selectedId={sel} onSelect={id => { setSel(id); setMinimized(false) }} insets={insets} apiRef={mapApi} />
+        <MapView scene={scene} places={shownPlaces} selectedId={sel} onSelect={id => { setCol(null); setSel(id); setMinimized(false) }} insets={insets} apiRef={mapApi} />
 
         <header className="top">
           <div className="titleblock">
@@ -205,22 +224,20 @@ export default function App() {
               </div>
             )}
             {profile && (
-              <LinksBar links={links} isOwner={isOwner}
-                onAdd={(label, url) => linkOp(sb.from('links').insert({ user_id: profile.id, label, url, sort: links.length }))}
-                onSave={(id, v) => linkOp(sb.from('links').update(v).eq('id', id))}
-                onDelete={id => linkOp(sb.from('links').delete().eq('id', id))} />
+              <CollectionsBar collections={collections} activeId={col} isOwner={isOwner}
+                onOpen={id => { setSel(null); setCol(id); setMinimized(false) }} onAdd={addCollection} />
             )}
           </div>
         </header>
 
         <div className="dock">
           <Toast toast={toast} onClose={() => setToast(null)} />
-          {isOwner && <SearchBox world={mode === 'world'} onPick={addPlace} notify={notify} />}
+          {isOwner && <SearchBox world={mode === 'world'} onPick={addPlace} />}
         </div>
       </div>
 
-      <Panel place={place} items={items} isOwner={isOwner} minimized={minimized} setMinimized={setMinimized}
-        onClose={() => setSel(null)} onTogglePlace={togglePlace} onDeletePlace={deletePlace}
+      <Panel target={target} items={items} isOwner={isOwner} minimized={minimized} setMinimized={setMinimized}
+        onClose={() => { setSel(null); setCol(null) }} onTogglePrivate={togglePrivate} onDelete={deleteTarget} onRename={renameCollection}
         onPhotos={addPhotos} onVideo={addVideo} onToggleItem={toggleItem} onDeleteItem={deleteItem}
         onOpen={m => setViewIdx(items.findIndex(x => x.id === m.id))} />
 

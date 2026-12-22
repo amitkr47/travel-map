@@ -1,6 +1,6 @@
 # Amit travel diary: Complete Project Guide
 
-Last updated: 21 Dec 2026 (version 2). Two parts:
+Last updated: 22 Dec 2026 (version 2.1). Two parts:
 - **Part A** is for you, in plain English: what each service is, why we use it, and what we did.
 - **Part B** is for any AI assistant (ChatGPT, Copilot, Gemini, Claude...). Give it this whole file plus the project folder and it can continue the work.
 
@@ -48,7 +48,7 @@ Visitor's browser --> Vercel (the website pages)
    - *Variable saved as "Secret"*: Vercel cannot show Secrets to the website. They must be type **Config**. (The warning about `VITE_` is normal and harmless here.)
    - *"No journal here"*: the database needed permissions (`grant ... to anon`) and your profile row. Fixed with SQL.
    - Supabase renamed the "anon" key to **Publishable key** (`sb_publishable_...`). It works the same.
-7. Version 2 (this version): state names, show/hide password, pin names, free zoom and pan (also while a place is open), smarter search, storage meter, private items, link buttons, World map, editable title, swipe and arrow keys in the viewer, tidier messages on phones.
+7. Version 2 (this version): state names, show/hide password, pin names, free zoom and pan (also while a place is open), smarter search, storage meter, private items, collections (Sketches, Animals...), World map, editable title, swipe and arrow keys in the viewer, tidier messages on phones.
 
 ## 4. Cloudflare relay (only if "Failed to fetch" appears)
 1. Sign up free at dash.cloudflare.com > Workers & Pages > Create > Hello World > name `travel-proxy` > Deploy > Edit code.
@@ -74,7 +74,9 @@ Prices checked on supabase.com and cloudflare.com in Dec 2026; they can change.
 
 **Search with spelling mistakes.** Type 3+ letters; suggestions appear. If nothing matches, the site retries with shorter versions of what you typed and says "closest matches".
 
-**Link buttons.** Under the title: "Edit links" (only you see it). Add name + web address (https:// is added automatically). Rename, change or remove any time. Up to 8 (change `maxLinks` in `src/config.js`).
+**Collections (Sketches, Animals, Pictures...).** Under the title there is a row of small buttons, one per collection. Logged in, press "+ New collection", type a name (for example "Sketches") and it appears in the corner of the page. Click it to open its gallery: you can add photos and YouTube videos, mark items or the whole collection private, rename it or delete it. Visitors see the same buttons and can open and browse them, but cannot change anything. Private collections and private items are invisible to visitors. Up to 12 collections (`maxCollections` in `src/config.js`).
+
+**Search box.** It only searches when you have typed at least 3 letters, and a late answer for text you already changed or cleared is thrown away, so nothing appears for an empty box. Results are limited to places you would visit (towns, tourist spots, nature, temples), not railways or shops.
 
 **Changing things later.** Edit a file on GitHub (pencil icon) > Commit > Vercel updates in about a minute. Colours are at the top of `src/styles.css`; settings in `src/config.js`.
 
@@ -104,6 +106,7 @@ No router. `/#username` shows that user's diary (username = email prefix, lowerc
 index.html, vite.config.js, package.json
 supabase.sql            initial schema (run once, already applied)
 supabase-upgrade.sql    v2 additions, idempotent, additive only
+supabase-upgrade-2.sql  v2.1: collections, run after the first upgrade, additive only
 cloudflare/worker.js    relay to Supabase
 tools/build-india-map.mjs  regenerates src/data/india-states.json (devDependencies only)
 src/main.jsx            entry
@@ -113,29 +116,30 @@ src/lib.js              supabase client, helpers (ytId, compress, cleanUrl, sear
 src/geo.js              builds India (Mercator, states) and World (NaturalEarth, countries; India drawn from state data) scenes
 src/data/india-states.json  36 state/UT polygons, simplified (~70 KB)
 src/components/MapView.jsx  d3-zoom pan/zoom/pinch, flyTo(pin) honouring panel insets, pin label collision avoidance, state/country labels by projected area x zoom^2
-src/components/Panel.jsx    place panel (right on desktop, bottom sheet on phones, minimisable), uploads, per-item private/delete
+src/components/Panel.jsx    panel for ONE place or ONE collection (right on desktop, bottom sheet on phones, minimisable), uploads, per-item private/delete, rename collection
 src/components/Viewer.jsx   fullscreen photo/video viewer; arrows, keyboard Left/Right, swipe; YouTube IFrame API, closes when video ends
-src/components/LinksBar.jsx, SearchBox.jsx, Toast.jsx, Login.jsx (show/hide password)
+src/components/CollectionsBar.jsx (collection buttons + create), SearchBox.jsx (stale-answer-safe search), Toast.jsx, Login.jsx (show/hide password)
 src/styles.css          all CSS (variables at top)
 ```
 
 ## Database (Postgres, schema `public`)
 - `profiles(id uuid pk -> auth.users, username text unique, title text)`; trigger `handle_new_user` creates a row (username = lower(email prefix)) for every new auth user.
 - `places(id, user_id -> profiles, name, lat, lon, is_private bool, created_at)`
-- `media(id, user_id, place_id -> places on delete cascade, kind 'photo'|'video', url, path, is_private bool, size_bytes bigint, created_at)`; for videos `url` holds the 11-char YouTube id; for photos `url` is the public storage URL and `path` the storage object path `userId/placeId/uuid.jpg`.
-- `links(id, user_id, label, url, sort, created_at)`
+- `collections(id, user_id, name, sort, is_private, created_at)`: named galleries shown as buttons on the front page.
+- `media(id, user_id, place_id (nullable) -> places on delete cascade, collection_id (nullable) -> collections on delete cascade; check: one of the two is set, kind 'photo'|'video', url, path, is_private bool, size_bytes bigint, created_at)`; for videos `url` holds the 11-char YouTube id; for photos `url` is the public storage URL and `path` the storage object path `userId/placeId/uuid.jpg`.
+- `links(...)`: legacy table from v2.0 (external link buttons). No longer used by the site; left in place, safe to ignore.
 - Function `project_storage_used()` (security definer) returns sum of `media.size_bytes` for the storage meter.
 - Storage bucket `memories` (public read); insert/delete policies only for files under the user's own `auth.uid()` folder.
 
 ## Security model (RLS)
-- Everyone: select profiles, links; select places where `not is_private`; select media where `not is_private` AND its place is visible.
-- Owner (`auth.uid() = user_id`): full control of own places, media, links; update own profile.
+- Everyone: select profiles; select places and collections where `not is_private`; select media where `not is_private` AND its place or collection is visible.
+- Owner (`auth.uid() = user_id`): full control of own places, collections, media; update own profile.
 - Public sign-ups are disabled in Supabase; new users are added by the owner in the dashboard.
-- Table grants: `anon, authenticated` select; `authenticated` insert/update/delete on places, media, links; update on profiles. (Newer Supabase projects do not grant these automatically.)
+- Table grants: `anon, authenticated` select; `authenticated` insert/update/delete on places, media, collections; update on profiles. (Newer Supabase projects do not grant these automatically.)
 - Known limit: private photo FILES are in a public bucket at unguessable paths; the private rows are hidden by RLS. For stricter privacy use a private bucket with signed URLs.
 
 ## Behaviour requirements (all implemented and browser-tested)
-Faint state names with borders; pin names; free zoom/pan (wheel, pinch, buttons) also with panel open; clicking another pin while a panel is open switches place; fuzzy place search with suggestions; world map mode (places outside India shown only there, auto-switches when adding one); storage meter for the owner; private items/places; editable title; link buttons; Esc closes layers; keyboard/swipe navigation in viewer; toasts sit above the search box and dismiss by tap/swipe/timeout; password show/hide.
+Faint state names with borders; pin names; free zoom/pan (wheel, pinch, buttons) also with panel open; clicking another pin while a panel is open switches place; fuzzy place search with suggestions; world map mode (places outside India shown only there, auto-switches when adding one); storage meter for the owner; private items/places; editable title; collections (owner creates named galleries, visitors browse them); data reloads on login/logout so private items appear/disappear without a refresh; Esc closes layers; keyboard/swipe navigation in viewer; toasts sit above the search box and dismiss by tap/swipe/timeout; password show/hide.
 
 ## Testing
 Browser test used Playwright against an esbuild bundle with `@supabase/supabase-js` aliased to an in-memory mock that mimics the RLS rules (61 checks, desktop and mobile touch emulation). `npm run build` must pass. The mock cannot prove real RLS or real YouTube playback; verify those on the live site.
@@ -151,5 +155,6 @@ Browser test used Playwright against an esbuild bundle with `@supabase/supabase-
 R2 storage for photos; private bucket with signed URLs; drag-to-reorder photos and links; captions/dates per photo; trip timeline; delete account/friend management screen; PWA install.
 
 ## Changelog
+- v2.1 (22 Dec 2026): link buttons replaced by collections (`supabase-upgrade-2.sql`); search no longer fires for empty/short input or shows stale results and ignores railways/shops; private items now appear right after login.
 - v1 (20 Dec 2026): India outline map, pins, panel, photo/video viewer, login, upload with compression, friends via `/#name`.
 - v2 (21 Dec 2026): everything listed in "Behaviour requirements", `supabase-upgrade.sql`, split into components, real state/world data, this guide.

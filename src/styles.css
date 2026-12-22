@@ -46,7 +46,9 @@ h1{font-family:'Fraunces',serif;font-weight:700;font-size:clamp(26px,4vw,44px);m
 .pill{display:inline-block;background:rgba(12,26,34,.7);color:var(--paper);border:1px solid var(--marigold);border-radius:999px;padding:6px 14px;text-decoration:none;font-size:14px;white-space:nowrap}
 .pill:hover{background:var(--marigold);color:var(--ink)}
 .pill.edit{border-style:dashed;border-color:var(--mint)}
-.links-editor{background:var(--paper);color:var(--ink);border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:8px;width:min(440px,88vw)}
+.pill.on{background:var(--marigold);color:var(--ink)}
+button.pill{font:inherit;font-size:14px;cursor:pointer}
+.newcol{align-items:center}.newcol input{flex:1 1 170px}
 .lrow{display:flex;gap:6px;flex-wrap:wrap}
 .lrow input{flex:1 1 120px;min-width:0}
 
@@ -60,9 +62,7 @@ h1{font-family:'Fraunces',serif;font-weight:700;font-size:clamp(26px,4vw,44px);m
 button.ghost,.ghost{background:none;color:var(--ink);border:1px solid var(--ink);border-radius:6px;padding:8px 12px}
 .toast{display:flex;gap:10px;align-items:center;background:var(--paper);color:var(--ink);padding:9px 12px 9px 14px;border-radius:8px;max-width:min(520px,100%);box-shadow:0 4px 18px rgba(0,0,0,.4)}
 .toast button{background:none;border:0;font-size:20px;line-height:1;color:var(--ink)}
-.addrow button,.tools button:not(.ghost),.btn,.login button:not(.ghost):not(.login-x),.links-editor button:not(.ghost){background:var(--marigold);color:var(--ink);border:0;border-radius:6px;padding:9px 14px;font-weight:600}
-.links-editor button.ghost{padding:8px 10px}
-
+.addrow button,.tools button:not(.ghost),.btn,.login button:not(.ghost):not(.login-x),
 input{padding:9px 12px;border-radius:6px;border:1px solid #9aa9a3;background:#fff;color:var(--ink)}
 
 .panel{position:fixed;top:0;right:0;bottom:0;width:min(460px,46vw);background:var(--paper);color:var(--ink);transform:translateX(100%);transition:transform .6s cubic-bezier(.65,0,.35,1);z-index:20;box-shadow:-8px 0 30px rgba(0,0,0,.35)}
@@ -129,3 +129,7 @@ h2 .lockbadge{position:static;margin-left:8px;font-size:16px;background:none}
   .panelopen .links,.panelopen .row,.panelopen .meter,.panelopen .titleblock p{display:none}
 }
 @media (prefers-reduced-motion:reduce){.panel{transition:none}.pin .halo{animation:none}}
+
+.hint{margin:0;background:var(--paper);color:var(--ink);padding:7px 12px;border-radius:8px;font-size:14px}
+.addrow button:disabled{opacity:.45;cursor:not-allowed}
+.toolrow{display:flex;gap:8px;flex-wrap:wrap}
