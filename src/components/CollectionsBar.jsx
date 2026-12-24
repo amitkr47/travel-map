@@ -8,7 +8,7 @@ export default function CollectionsBar({ collections, activeId, isOwner, onOpen,
   const [name, setName] = useState('')
   if (!collections.length && !isOwner) return null
   return (
-    <nav className={'links' + (adding ? ' editing' : '')} aria-label="Collections">
+    <nav className={'colsbar' + (adding ? ' editing' : '')} aria-label="Collections">
       {collections.map(c => (
         <button key={c.id} className={'pill' + (c.id === activeId ? ' on' : '')} onClick={() => onOpen(c.id)}>
           {c.name}{c.is_private ? ' 🔒' : ''}

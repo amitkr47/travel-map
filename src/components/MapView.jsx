@@ -7,7 +7,7 @@ import { shortName } from '../lib'
 const overlap = (a, b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1]
 
 // Pan (drag), zoom (wheel, pinch, + / - buttons) and fly-to-pin, all with d3-zoom.
-export default function MapView({ scene, places, selectedId, onSelect, insets, apiRef }) {
+export default function MapView({ scene, places, selectedId, onSelect, insets, apiRef, picking, onPickMap, visited }) {
   const svgRef = useRef()
   const zoomRef = useRef()
   const tfRef = useRef(zoomIdentity)
@@ -56,10 +56,19 @@ export default function MapView({ scene, places, selectedId, onSelect, insets, a
   }, [selectedId, scene]) // eslint-disable-line
 
   const land = useMemo(() => scene.items.filter(i => i.d).map(i => (
-    <path key={i.name} d={i.d} className="land" vectorEffect="non-scaling-stroke" />
-  )), [scene])
+    <path key={i.name} d={i.d} className={'land' + (scene.id === 'india' && visited && visited.has(i.name) ? ' visited' : '')} vectorEffect="non-scaling-stroke" />
+  )), [scene, visited])
 
   const k = tf.k
+  // Pin-on-map mode: turn the clicked screen point back into longitude/latitude
+  function onSvgClick(e) {
+    if (!picking) return
+    const el = svgRef.current
+    const pt = el.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY
+    const v = pt.matrixTransform(el.getScreenCTM().inverse())
+    const ll = scene.projection.invert([(v.x - tfRef.current.x) / tfRef.current.k, (v.y - tfRef.current.y) / tfRef.current.k])
+    if (ll && isFinite(ll[0])) onPickMap(ll[0], ll[1])
+  }
   const labels = scene.items.filter(i => i.short && i.area * k * k > scene.labelMin)
 
   // Pin labels: draw them nearest-first and skip any that would overlap another label
@@ -73,7 +82,7 @@ export default function MapView({ scene, places, selectedId, onSelect, insets, a
 
   return (
     <>
-      <svg ref={svgRef} className="map" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid meet"
+      <svg ref={svgRef} className={'map' + (picking ? ' picking' : '')} onClick={onSvgClick} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid meet"
            role="img" aria-label="Interactive map. Drag to move, scroll or pinch to zoom.">
         <rect x={-W} y={-H} width={3 * W} height={3 * H} fill="transparent" />
         <g transform={`translate(${tf.x} ${tf.y}) scale(${k})`}>
@@ -81,14 +90,16 @@ export default function MapView({ scene, places, selectedId, onSelect, insets, a
           {labels.map(i => (
             <text key={'l' + i.name} className="slabel" x={i.x} y={i.y} fontSize={scene.fontSize / k} textAnchor="middle">{i.short}</text>
           ))}
-          {pins.map(q => (
+          {pins.map((q, i) => (
             <g key={q.p.id} className={'pin' + (q.p.id === selectedId ? ' on' : '')} transform={`translate(${q.x} ${q.y}) scale(${1 / k})`}
                onClick={() => onSelect(q.p.id)} tabIndex={0} role="button" aria-label={q.p.name}
                onKeyDown={e => e.key === 'Enter' && onSelect(q.p.id)}>
               <circle r="15" fill="transparent" />
-              <circle className="halo" r="9" />
-              <circle className="dot" r="4.5" />
-              {shown.has(q.p.id) && <text x="9" y="3.5">{q.short}</text>}
+              <g className="pinin" style={{ animationDelay: Math.min(i, 24) * 90 + 'ms' }}>
+                <circle className="halo" r="9" />
+                <circle className="dot" r="4.5" />
+                {shown.has(q.p.id) && <text x="9" y="3.5">{q.short}</text>}
+              </g>
             </g>
           ))}
         </g>

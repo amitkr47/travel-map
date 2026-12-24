@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { ytOk } from '../lib'
 
 function YouTube({ id, onEnd }) {
   const host = useRef()
@@ -50,7 +51,8 @@ export default function Viewer({ items, index, setIndex, onClose }) {
          }}>
       <button className="x" onClick={onClose} aria-label="Close">×</button>
       {index > 0 && <button className="nav l" onClick={e => { e.stopPropagation(); go(-1) }} aria-label="Previous">‹</button>}
-      {item.kind === 'video'
+      {item.kind === 'video' && !ytOk(item.url) ? <p className="note">This video link is not valid.</p>
+        : item.kind === 'video'
         ? <YouTube key={item.id} id={item.url} onEnd={onClose} />
         : <img key={item.id} className="big" src={item.url} alt="" onClick={e => e.stopPropagation()} />}
       {index < items.length - 1 && <button className="nav r" onClick={e => { e.stopPropagation(); go(1) }} aria-label="Next">›</button>}

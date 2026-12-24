@@ -6,6 +6,8 @@ export const CONFIG = {
   storageLimitGB: Number(import.meta.env.VITE_STORAGE_LIMIT_GB || 1),
   // Photo compression applied before upload. Smaller numbers = more photos fit in storage.
   photo: { maxSize: 1600, quality: 0.8 },
+  // Slideshow: seconds each photo stays on screen
+  slideSeconds: 3,
   // Most collections (Sketches, Animals, Pictures...) you can create
   maxCollections: 12,
 }

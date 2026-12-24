@@ -1,5 +1,5 @@
 // Builds the two maps (India with states, and the World) once, as ready-to-draw SVG paths.
-import { geoMercator, geoNaturalEarth1, geoPath } from 'd3-geo'
+import { geoMercator, geoNaturalEarth1, geoPath, geoContains } from 'd3-geo'
 import { feature } from 'topojson-client'
 import worldTopo from 'world-atlas/countries-110m.json'
 import india from './data/india-states.json'
@@ -51,6 +51,14 @@ function worldScene() {
   const indiaItems = india.features.map(f => ({ name: f.properties.name, d: path(f), area: 0, x: 0, y: 0, short: '' })).filter(i => i.d)
   const label = toItems([indiaAll], path)[0]
   return { id: 'world', W, H, projection, focusK: 9, labelMin: 2500, fontSize: 7, items: [...items, ...indiaItems, ...(label ? [{ ...label, d: '' }] : [])] }
+}
+
+// Which Indian states contain at least one of your pins
+export const STATE_COUNT = india.features.length
+export function statesVisited(places) {
+  const hit = new Set()
+  for (const p of places) for (const f of india.features) if (geoContains(f, [p.lon, p.lat])) { hit.add(f.properties.name); break }
+  return hit
 }
 
 export const SCENES = { india: indiaScene(), world: worldScene() }

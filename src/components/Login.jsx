@@ -1,7 +1,22 @@
 import { useState } from 'react'
 
-export default function Login({ onSubmit, onClose, error }) {
+// Log in. If two-step login is switched on for the account, a second step asks for the 6-digit code.
+export default function Login({ onSubmit, onCode, needsCode, onCancelCode, onClose, error }) {
   const [show, setShow] = useState(false)
+  if (needsCode) return (
+    <div className="overlay" onClick={onClose}>
+      <form className="login" onClick={e => e.stopPropagation()}
+            onSubmit={e => { e.preventDefault(); onCode(new FormData(e.target).get('code').trim()) }}>
+        <button type="button" className="login-x" onClick={onClose} aria-label="Close">×</button>
+        <h2>Two-step login</h2>
+        <p className="note" style={{ margin: 0 }}>Open your authenticator app and type the 6-digit code.</p>
+        <input name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} placeholder="123456" autoFocus required />
+        <button>Verify</button>
+        <button type="button" className="ghost" onClick={onCancelCode}>Cancel and log out</button>
+        {error && <p className="note">{error}</p>}
+      </form>
+    </div>
+  )
   return (
     <div className="overlay" onClick={onClose}>
       <form className="login" onClick={e => e.stopPropagation()}

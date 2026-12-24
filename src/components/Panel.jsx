@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { shortName } from '../lib'
+import { shortName, ytOk } from '../lib'
 
 const Lock = () => <span className="lockbadge" title="Private: only you can see this">🔒</span>
 
@@ -56,7 +56,7 @@ export default function Panel({ target, items, isOwner, minimized, setMinimized,
             </div>
           )}
           {videos.length > 0 && <><h3>Videos</h3><div className="grid">
-            {videos.map(m => cell(m, <img src={`https://img.youtube.com/vi/${m.url}/hqdefault.jpg`} alt="" loading="lazy" />))}</div></>}
+            {videos.filter(m => ytOk(m.url)).map(m => cell(m, <img src={`https://img.youtube.com/vi/${m.url}/hqdefault.jpg`} alt="" loading="lazy" />))}</div></>}
           {photos.length > 0 && <><h3>Photos</h3><div className="grid">
             {photos.map(m => cell(m, <img src={m.url} alt="" loading="lazy" />))}</div></>}
           {items.length === 0 && <p className="note">{isOwner ? 'Nothing here yet. Add photos or paste a YouTube link.' : 'Nothing here yet.'}</p>}
