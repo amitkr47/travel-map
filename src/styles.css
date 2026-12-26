@@ -27,10 +27,10 @@ button{cursor:pointer}
 .pin:focus-visible .dot{stroke:#fff;stroke-width:2}
 @keyframes pulse{0%{transform:scale(.6);opacity:.5}100%{transform:scale(1.6);opacity:0}}
 
-.zoomctl{position:absolute;left:16px;bottom:100px;display:flex;flex-direction:column;gap:6px;z-index:12}
+.zoomctl{position:absolute;left:16px;bottom:calc(var(--dockH,84px) + 14px);display:flex;flex-direction:column;gap:6px;z-index:12}
 .zoomctl button{width:38px;height:38px;border-radius:8px;border:1px solid var(--edge);background:var(--chip2);color:var(--fg);font-size:20px;line-height:1}
 
-.top{position:absolute;left:0;top:0;padding:20px 22px;pointer-events:none;z-index:11}
+.top{position:absolute;left:0;right:0;top:0;padding:20px 22px;pointer-events:none;z-index:11}
 .titleblock>*{pointer-events:auto}
 .titleblock{display:flex;flex-direction:column;align-items:flex-start;gap:6px}
 h1{font-family:'Fraunces',serif;font-weight:700;font-size:clamp(26px,4vw,44px);margin:0;line-height:1.05;text-shadow:0 2px 12px var(--bg)}
@@ -122,7 +122,7 @@ h2 .lockbadge{position:static;margin-left:8px;font-size:16px;background:none}
 
 /* ---- v2.2 layout: login top-right, collections bottom-right ---- */
 .authbtn{position:absolute;top:20px;right:22px;z-index:11;transition:right .6s cubic-bezier(.65,0,.35,1)}
-.colsbar{position:absolute;right:22px;bottom:22px;z-index:12;display:flex;flex-direction:column;align-items:flex-end;gap:8px;max-width:min(320px,38vw);transition:right .6s cubic-bezier(.65,0,.35,1)}
+.colsbar{position:absolute;right:22px;bottom:22px;max-height:calc(100dvh - 160px);overflow-y:auto;z-index:12;display:flex;flex-direction:column;align-items:flex-end;gap:8px;max-width:min(320px,38vw);transition:right .6s cubic-bezier(.65,0,.35,1)}
 .panelopen .authbtn,.panelopen .colsbar{right:calc(min(460px,46vw) + 22px)}
 .colsbar .pill{max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .newcol{background:var(--chip2);padding:8px;border-radius:10px;width:min(300px,86vw)}
@@ -130,33 +130,8 @@ h2 .lockbadge{position:static;margin-left:8px;font-size:16px;background:none}
 .addrow .pinbtn{background:var(--paper);color:var(--ink);padding:9px 11px;font-size:16px}
 .map.picking{cursor:crosshair}.picking .pin{pointer-events:none}
 
-@media (max-width:900px){
-  .colsbar{left:12px;right:12px;bottom:12px;max-width:none;flex-direction:row;flex-wrap:nowrap;overflow-x:auto;align-items:center;padding-bottom:2px}
-  .colsbar>:first-child{margin-left:auto}
-  .colsbar .pill{flex-shrink:0;max-width:none}
-  .colsbar.editing{flex-wrap:wrap;overflow:visible;justify-content:flex-end}
-  .isowner .colsbar{bottom:76px}
-  .panelopen .colsbar{left:12px;right:calc(min(460px,46vw) + 12px)}
-}
-@media (max-width:760px){
-  .panel{top:auto;left:0;right:0;width:auto;height:46dvh;transform:translateY(100%);border-radius:14px 14px 0 0}
-  .panel.open{transform:none}
-  .panel.min{height:60px}
-  .panel.min .panel-inner{overflow:hidden;padding-top:14px}
-  .panel.min h2{font-size:20px}
-  .minbtn{display:inline-block}
-  .top{padding:14px}
-  h1{font-size:25px}
-  .authbtn,.panelopen .authbtn{top:14px;right:12px}
-  .zoomctl{left:auto;right:12px;top:68px;bottom:auto}
-  .zoomctl button{width:36px;height:36px}
-  .panelopen .colsbar{left:12px;right:12px;bottom:calc(46dvh + 10px)}
-  .panelmin .colsbar{bottom:70px}
-  .panelopen .dock{bottom:calc(46dvh + 12px);left:auto;right:12px;align-items:flex-end}
-  .panelmin .dock{bottom:72px}
-  .panelopen .add{display:none}
-  .panelopen .meter,.panelopen .titleblock p{display:none}
-}
+
+
 
 /* ---- v3: animations, slideshow, security, theme button ---- */
 .authbtn{display:flex;gap:8px;align-items:center}
@@ -184,9 +159,48 @@ h2 .lockbadge{position:static;margin-left:8px;font-size:16px;background:none}
 .qr{width:200px;height:200px;align-self:center;background:#fff;border-radius:6px}
 .secure code{word-break:break-all}
 .enrollform{display:flex;flex-direction:column;gap:10px}
-@media (max-width:900px){
-  .app:has(.slideshow) .colsbar{bottom:312px}
-  .app.isowner:has(.slideshow) .colsbar{bottom:370px}
-}
+
 @media (max-width:760px){.panelopen .showbtn,.panelopen .slideshow{display:none}}
 @media (prefers-reduced-motion:reduce){.pinin,.slidebox img{animation:none}.slidebar i.run{animation-duration:0s}}
+
+/* ---- tablets and small laptops (761-1140px): login row sits under the heading so the open panel never squeezes it ---- */
+.panelopen .colsbar{bottom:calc(var(--dockH,84px) + 14px)} /* when a panel is open, stay above the search row */
+@media (min-width:761px) and (max-width:1140px){
+  .authbtn,.panelopen .authbtn{position:static;flex-wrap:wrap;gap:6px;transition:none}
+  .colsbar{bottom:calc(var(--dockH,84px) + 14px)}
+}
+
+/* ================= PHONE LAYOUT (<= 760px) =================
+   Heading first, then login/theme/security below it, then India/World.
+   The map lives in the space between the heading and the bottom controls, so nothing covers it.
+   Bottom-left, from the bottom up: search (owner) > Slideshow > zoom buttons. Bottom-right: collections in a column. */
+@media (max-width:760px){
+  .panel{top:auto;left:0;right:0;width:auto;height:46dvh;transform:translateY(100%);border-radius:14px 14px 0 0}
+  .panel.open{transform:none}
+  .panel.min{height:60px}
+  .panel.min .panel-inner{overflow:hidden;padding-top:14px}
+  .panel.min h2{font-size:20px}
+  .minbtn{display:inline-block}
+  .top{padding:12px 14px 0}
+  .titleblock{gap:6px;width:100%}
+  h1{font-size:24px}
+  .titleblock p{font-size:13px}
+  .authbtn,.panelopen .authbtn{position:static;flex-wrap:wrap;gap:6px;transition:none}
+  .authbtn .ghostl{padding:6px 11px;font-size:14px}
+  .row{margin-top:0}
+  .meter{font-size:12px;width:min(240px,70vw)}
+  .map{position:absolute;left:0;right:0;top:var(--topH,0px);bottom:var(--dockH,0px);width:100%;height:auto}
+  .zoomctl{left:12px}
+  .zoomctl button{width:36px;height:36px;font-size:18px}
+  .colsbar{left:auto;right:12px;max-width:46vw;bottom:calc(var(--dockH,84px) + 14px);max-height:calc(100dvh - var(--topH,0px) - var(--dockH,84px) - 44px)}
+  .colsbar .pill{font-size:14px;padding:6px 12px}
+  .slideshow{width:min(250px,72vw)}
+  .panelopen .colsbar{right:12px;bottom:calc(46dvh + 12px);max-height:calc(54dvh - var(--topH,0px) - 40px)}
+  .panelmin .colsbar{bottom:72px}
+  .panelopen .zoomctl{bottom:calc(46dvh + 12px)}
+  .panelmin .zoomctl{bottom:72px}
+  .panelopen .dock{bottom:calc(46dvh + 12px);left:auto;right:12px;align-items:flex-end}
+  .panelmin .dock{bottom:72px}
+  .panelopen .add{display:none}
+  .panelopen .meter{display:none}
+}

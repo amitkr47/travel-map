@@ -38,6 +38,7 @@ export default function App() {
   const [used, setUsed] = useState(0)
   const [editTitle, setEditTitle] = useState(null)
   const [picking, setPicking] = useState(false)
+  const [dims, setDims] = useState({ top: 0, dock: 84 })
   const [factorId, setFactorId] = useState(null)
   const [stepUp, setStepUp] = useState(false)
   const [showSecurity, setShowSecurity] = useState(false)
@@ -291,6 +292,26 @@ export default function App() {
     if (t) await dbOp(sb.from('profiles').update({ title: t }).eq('id', profile.id))
   }
 
+  // Measure the heading and the bottom controls so the map, zoom buttons and collections never sit under them
+  const panelOpen = useRef(false)
+  panelOpen.current = !!target
+  useEffect(() => {
+    const measure = () => {
+      if (panelOpen.current && isMobile()) return // keep the layout still while the sheet is open
+      const head = document.querySelector('.top .titleblock')
+      const parts = [...document.querySelectorAll('.dock .addrow, .dock .showbtn, .dock .slideshow')]
+      if (!head) return
+      const top = Math.ceil(head.getBoundingClientRect().bottom + 6)
+      const dock = Math.ceil(innerHeight - (parts.length ? Math.min(...parts.map(e => e.getBoundingClientRect().top)) : innerHeight - 16) + 10)
+      setDims(d => (d.top === top && d.dock === dock ? d : { top, dock }))
+    }
+    measure()
+    const ro = new ResizeObserver(measure)
+    ;['.top .titleblock', '.dock'].forEach(q => { const e = document.querySelector(q); if (e) ro.observe(e) })
+    addEventListener('resize', measure)
+    return () => { ro.disconnect(); removeEventListener('resize', measure) }
+  }, [profile, isOwner, !!target, slides.length, minimized, mode, session && session.access_token])
+
   if (!configured) return (
     <div className="setup">
       <h1>Almost there</h1>
@@ -300,7 +321,7 @@ export default function App() {
   )
 
   const insets = !place ? { right: 0, bottom: 0 }
-    : isMobile() ? { right: 0, bottom: minimized ? 60 : innerHeight * 0.46 }
+    : isMobile() ? { right: 0, bottom: Math.max(0, (minimized ? 60 : innerHeight * 0.46) - dims.dock) }
     : { right: Math.min(460, innerWidth * 0.46), bottom: 0 }
   const limit = CONFIG.storageLimitGB * 1e9
   const pct = Math.min(100, (used / limit) * 100)
@@ -309,7 +330,7 @@ export default function App() {
 
   return (
     <div className={'app' + (target ? ' panelopen' : '') + (target && minimized ? ' panelmin' : '') + (isOwner ? ' isowner' : '') + (picking ? ' picking' : '')}>
-      <div className="stage">
+      <div className="stage" style={{ '--topH': dims.top + 'px', '--dockH': dims.dock + 'px' }}>
         <MapView scene={scene} places={shownPlaces} selectedId={sel} onSelect={id => { setCol(null); setSel(id); setMinimized(false) }} insets={insets} apiRef={mapApi} picking={picking} onPickMap={pickedOnMap} visited={visited} />
 
         <header className="top">
@@ -320,6 +341,12 @@ export default function App() {
             {profile && <p>{count(places.length, 'place')}, {count(photoCount, 'photo')}, {count(videoCount, 'video')} · {visited.size} of {STATE_COUNT} states</p>}
             {loaded && !profile && !loadError && <p>No journal found for “{username}”. Check the address, or ask the owner for the right link.</p>}
             {loaded && !profile && loadError && <p>Could not load the journal. Technical detail: {loadError}</p>}
+            <div className="authbtn">
+              <button className="ghostl iconbtn" onClick={() => setTheme(t => (t === 'dark' ? 'paper' : 'dark'))} aria-label={theme === 'dark' ? 'Switch to warm paper theme' : 'Switch to dark theme'} title="Switch theme">{theme === 'dark' ? '☀' : '🌙'}</button>
+              {isOwner && <button className="ghostl" onClick={() => setShowSecurity(true)}>🔐 Security</button>}
+              {session ? <button className="ghostl" onClick={() => sb.auth.signOut()}>Log out</button>
+                       : <button className="ghostl" onClick={() => setShowLogin(true)}>Owner login</button>}
+            </div>
             <div className="row">
               <div className="seg" role="group" aria-label="Map">
                 <button aria-pressed={mode === 'india'} onClick={() => { setMode('india'); setSel(null) }}>India</button>
@@ -338,12 +365,6 @@ export default function App() {
           </div>
         </header>
 
-        <div className="authbtn">
-          <button className="ghostl iconbtn" onClick={() => setTheme(t => (t === 'dark' ? 'paper' : 'dark'))} aria-label={theme === 'dark' ? 'Switch to warm paper theme' : 'Switch to dark theme'} title="Switch theme">{theme === 'dark' ? '☀' : '🌙'}</button>
-          {isOwner && <button className="ghostl" onClick={() => setShowSecurity(true)}>🔐 Security</button>}
-          {session ? <button className="ghostl" onClick={() => sb.auth.signOut()}>Log out</button>
-                   : <button className="ghostl" onClick={() => setShowLogin(true)}>Owner login</button>}
-        </div>
 
         {profile && (
           <CollectionsBar collections={collections} activeId={col} isOwner={isOwner}
