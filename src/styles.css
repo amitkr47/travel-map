@@ -166,8 +166,12 @@ h2 .lockbadge{position:static;margin-left:8px;font-size:16px;background:none}
 /* ---- tablets and small laptops (761-1140px): login row sits under the heading so the open panel never squeezes it ---- */
 .panelopen .colsbar{bottom:calc(var(--dockH,84px) + 14px)} /* when a panel is open, stay above the search row */
 @media (min-width:761px) and (max-width:1140px){
-  .authbtn,.panelopen .authbtn{position:static;flex-wrap:wrap;gap:6px;transition:none}
   .colsbar{bottom:calc(var(--dockH,84px) + 14px)}
+}
+/* Phones and tablets: India/World on the left, theme / security / login on the right, in ONE row (app-bar pattern) */
+@media (max-width:1140px){
+  .row{width:100%;justify-content:space-between;flex-wrap:wrap;gap:8px}
+  .authbtn,.panelopen .authbtn{position:static;margin-left:auto;flex-wrap:nowrap;gap:6px;transition:none}
 }
 
 /* ================= PHONE LAYOUT (<= 760px) =================
@@ -185,8 +189,10 @@ h2 .lockbadge{position:static;margin-left:8px;font-size:16px;background:none}
   .titleblock{gap:6px;width:100%}
   h1{font-size:24px}
   .titleblock p{font-size:13px}
-  .authbtn,.panelopen .authbtn{position:static;flex-wrap:wrap;gap:6px;transition:none}
-  .authbtn .ghostl{padding:6px 11px;font-size:14px}
+  .authbtn .ghostl{padding:0 12px;font-size:14px;min-height:40px}
+  .authbtn .iconbtn{min-width:40px;padding:0 8px}
+  .authbtn .lbl{display:none}
+  .seg button{padding:0 14px;min-height:40px}
   .row{margin-top:0}
   .meter{font-size:12px;width:min(240px,70vw)}
   .map{position:absolute;left:0;right:0;top:var(--topH,0px);bottom:var(--dockH,0px);width:100%;height:auto}

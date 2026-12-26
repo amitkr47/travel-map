@@ -338,19 +338,19 @@ export default function App() {
             {editTitle !== null
               ? <form onSubmit={saveTitle} className="titleform"><input autoFocus value={editTitle} onChange={e => setEditTitle(e.target.value)} onBlur={saveTitle} /></form>
               : <h1>{title || (loaded ? 'No journal here' : '')}{isOwner && <button className="pen" onClick={() => setEditTitle(title)} aria-label="Edit title">✎</button>}</h1>}
-            {profile && <p>{count(places.length, 'place')}, {count(photoCount, 'photo')}, {count(videoCount, 'video')} · {visited.size} of {STATE_COUNT} states</p>}
+            {profile && <p>{count(places.length, 'place')}, {count(photoCount, 'photo')}{videoCount > 0 ? `, ${count(videoCount, 'video')}` : ''} · {visited.size} of {STATE_COUNT} states</p>}
             {loaded && !profile && !loadError && <p>No journal found for “{username}”. Check the address, or ask the owner for the right link.</p>}
             {loaded && !profile && loadError && <p>Could not load the journal. Technical detail: {loadError}</p>}
-            <div className="authbtn">
-              <button className="ghostl iconbtn" onClick={() => setTheme(t => (t === 'dark' ? 'paper' : 'dark'))} aria-label={theme === 'dark' ? 'Switch to warm paper theme' : 'Switch to dark theme'} title="Switch theme">{theme === 'dark' ? '☀' : '🌙'}</button>
-              {isOwner && <button className="ghostl" onClick={() => setShowSecurity(true)}>🔐 Security</button>}
-              {session ? <button className="ghostl" onClick={() => sb.auth.signOut()}>Log out</button>
-                       : <button className="ghostl" onClick={() => setShowLogin(true)}>Owner login</button>}
-            </div>
             <div className="row">
               <div className="seg" role="group" aria-label="Map">
                 <button aria-pressed={mode === 'india'} onClick={() => { setMode('india'); setSel(null) }}>India</button>
                 <button aria-pressed={mode === 'world'} onClick={() => { setMode('world'); setSel(null) }}>World</button>
+              </div>
+              <div className="authbtn">
+                <button className="ghostl iconbtn" onClick={() => setTheme(t => (t === 'dark' ? 'paper' : 'dark'))} aria-label={theme === 'dark' ? 'Switch to warm paper theme' : 'Switch to dark theme'} title="Switch theme">{theme === 'dark' ? '☀' : '🌙'}</button>
+                {isOwner && <button className="ghostl iconbtn" onClick={() => setShowSecurity(true)} aria-label="Security" title="Security">🔐<span className="lbl"> Security</span></button>}
+                {session ? <button className="ghostl" onClick={() => sb.auth.signOut()}>Log out</button>
+                         : <button className="ghostl" onClick={() => setShowLogin(true)}>Owner login</button>}
               </div>
             </div>
             {isOwner && (
